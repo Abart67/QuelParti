@@ -47,9 +47,9 @@ CODES = [q[0] for q in QUESTIONS]
 LABELS = [q[1] for q in QUESTIONS]
 SCALE_LABELS = {1:"Tout à fait contre", 2:"Plutôt contre", 3:"Neutre / nuancé", 4:"Plutôt pour", 5:"Tout à fait pour"}
 COLORS = {
-    "Vous":"#FF8C00", "REC":"#000000", "RN":"#23007D", "LR":"#166BE3",
-    "PP":"#B19100", "LFI":"#E11D48", "NPA":"#890000",
-    "ECO":"#65A30D", "PCF":"#FF4A77", "HOR":"#008FBF"
+    "Vous":"#16A34A", "Reconquête":"#7C3AED", "RN":"#DC2626", "LR":"#64748B",
+    "Place publique":"#0D9488", "LFI":"#E11D48", "NPA-L'Anticapitaliste":"#991B1B",
+    "Les Écologistes":"#65A30D", "PCF (Fabien Roussel)":"#B91C1C", "Horizons":"#2563EB"
 }
 
 @st.cache_data
@@ -103,52 +103,49 @@ def radar_chart(profiles, title="Comparaison des profils"):
     return fig
 
 def thematic_chart(question, respondent=None, highlight=None):
-    """Un graphique par question : partis en ordonnée, modalités en abscisse."""
     code, label, wording = question
     fig = go.Figure()
-    party_names = list(refs.index)
-    y_names = party_names.copy()
-    # Le répondant apparaît comme une ligne distincte, en tête du graphique.
-    if respondent is not None and pd.notna(respondent.get(code)):
-        y_names = ["Vous"] + y_names
-        fig.add_trace(go.Scatter(
-            x=[SCALE_LABELS[int(respondent[code])]], y=["Vous"],
-            mode="markers", name="Vous",
-            marker=dict(size=15, color=COLORS["Vous"], symbol="star",
-                        line=dict(width=1, color="white")),
-            hovertemplate=f"<b>Vous</b><br>Position : {int(respondent[code])} — {SCALE_LABELS[int(respondent[code])]}<extra></extra>"
-        ))
-    for name in party_names:
-        value = refs.loc[name, code]
+    names = list(refs.index)
+    vals = refs[code]
+    # Les petites variations verticales évitent que les points superposés se masquent.
+    for i, name in enumerate(names):
+        value = vals.loc[name]
         if pd.isna(value):
             continue
-        modality = SCALE_LABELS[int(value)]
         fig.add_trace(go.Scatter(
-            x=[modality], y=[name], mode="markers", name=name,
-            marker=dict(size=14 if name == highlight else 11,
+            x=[value], y=[(i % 5 - 2) * 0.035], mode="markers",
+            name=name, legendgroup=name, showlegend=False,
+            marker=dict(size=13 if name == highlight else 10,
                         color=COLORS.get(name, "#64748B"),
                         line=dict(width=2 if name == highlight else 0, color="#111827")),
-            hovertemplate=f"<b>{name}</b><br>Position : {int(value)} — {modality}<extra></extra>"
+            hovertemplate=f"<b>{name}</b><br>Position : {int(value)}/5<extra></extra>"
         ))
+    if respondent is not None and pd.notna(respondent.get(code)):
+        fig.add_trace(go.Scatter(
+            x=[respondent[code]], y=[0.22], mode="markers+text",
+            text=["Vous"], textposition="top center", name="Vous",
+            marker=dict(size=16, color=COLORS["Vous"], symbol="star",
+                        line=dict(width=1, color="white")),
+            hovertemplate=f"<b>Vous</b><br>Position : {int(respondent[code])}/5<extra></extra>"
+        ))
+    if highlight and highlight in refs.index:
+        v = refs.loc[highlight, code]
+        if pd.notna(v):
+            fig.add_vline(x=float(v), line_dash="dot", line_color=COLORS.get(highlight, "#111827"), opacity=.35)
     fig.update_layout(
-        title=label,
-        height=max(300, 38 * len(y_names) + 100),
-        margin=dict(l=20, r=25, t=48, b=35),
-        xaxis=dict(title="Modalité de réponse", categoryorder="array",
-                   categoryarray=[SCALE_LABELS[i] for i in range(1,6)],
-                   showgrid=True, tickangle=0),
-        yaxis=dict(title=None, categoryorder="array", categoryarray=y_names,
-                   autorange="reversed", showgrid=False),
+        title=label, height=170, margin=dict(l=20,r=20,t=40,b=25),
+        xaxis=dict(range=[0.75,5.25], tickmode="array", tickvals=[1,2,3,4,5],
+                   ticktext=["1 · Contre","2","3 · Nuancé","4","5 · Pour"],
+                   showgrid=True, zeroline=False),
+        yaxis=dict(visible=False, range=[-0.25,0.38]),
         showlegend=False, hovermode="closest"
     )
     return fig
-
 
 def all_thematic_charts(respondent=None, highlight=None):
     for q in QUESTIONS:
         st.plotly_chart(thematic_chart(q, respondent, highlight), use_container_width=True, config={"displayModeBar":False})
         st.caption(q[2])
-
 
 def pca_figure(respondent=None, selected=None):
     # ACP sur les références uniquement ; le répondant est projeté comme individu supplémentaire.
@@ -157,7 +154,8 @@ def pca_figure(respondent=None, selected=None):
     X = X.fillna(medians)
     scaler = StandardScaler()
     Z = scaler.fit_transform(X)
-    if min(Z.shape[0], Z.shape[1]) < 2:
+    ncomp = min(2, Z.shape[0], Z.shape[1])
+    if ncomp < 2:
         return None, None
     pca = PCA(n_components=2)
     coords = pca.fit_transform(Z)
@@ -166,73 +164,25 @@ def pca_figure(respondent=None, selected=None):
         fig.add_trace(go.Scatter(
             x=[coords[i,0]], y=[coords[i,1]], mode="markers+text",
             text=[name], textposition="top center", name=name,
-            marker=dict(size=13, color=COLORS.get(name, "#64748B"),
-                        line=dict(width=1, color="white")),
-            hovertemplate=f"<b>{name}</b><br>Axe 1 : {coords[i,0]:.2f}<br>Axe 2 : {coords[i,1]:.2f}<extra></extra>"
+            marker=dict(size=12, color=COLORS.get(name, "#64748B")),
+            hovertemplate=f"<b>{name}</b><extra></extra>"
         ))
+    respondent_coord = None
     if respondent is not None and respondent.notna().any():
         r = valid_profile(respondent).fillna(medians)
         respondent_coord = pca.transform(scaler.transform(pd.DataFrame([r], columns=CODES)))[0]
         fig.add_trace(go.Scatter(
             x=[respondent_coord[0]], y=[respondent_coord[1]], mode="markers+text",
             text=["Vous"], textposition="bottom center", name="Vous",
-            marker=dict(size=18, color=COLORS["Vous"], symbol="star",
-                        line=dict(width=1, color="white")),
-            hovertemplate=f"<b>Vous</b><br>Axe 1 : {respondent_coord[0]:.2f}<br>Axe 2 : {respondent_coord[1]:.2f}<extra></extra>"
+            marker=dict(size=17, color=COLORS["Vous"], symbol="star")
         ))
-
-    # Intitulés interprétatifs établis à partir des contributions observées dans la matrice actuelle.
-    # Ils sont accompagnés des pourcentages de variance pour éviter de surinterpréter les axes.
-    pc1_label = "Économie et société (Q1–Q8)"
-    pc2_label = "Souveraineté européenne (Q10) / écologie et défense (Q6, Q9)"
-    xvals = coords[:,0]
-    yvals = coords[:,1]
-    padx = max((xvals.max()-xvals.min())*0.18, 0.6)
-    pady = max((yvals.max()-yvals.min())*0.18, 0.6)
     fig.update_layout(
-        title="Carte factorielle des références politiques",
-        xaxis=dict(title=f"{pc1_label} · Axe 1 ({pca.explained_variance_ratio_[0]*100:.1f} %)",
-                   zeroline=False, showgrid=True, gridcolor="rgba(120,120,120,0.18)",
-                   range=[xvals.min()-padx, xvals.max()+padx],
-                   showline=True, linecolor="#64748B", ticks="outside"),
-        yaxis=dict(title=f"{pc2_label} · Axe 2 ({pca.explained_variance_ratio_[1]*100:.1f} %)",
-                   zeroline=False, showgrid=True, gridcolor="rgba(120,120,120,0.18)",
-                   range=[yvals.min()-pady, yvals.max()+pady],
-                   showline=True, linecolor="#64748B", ticks="outside"),
-        shapes=[
-            dict(type="line", x0=0, x1=0, y0=yvals.min()-pady, y1=yvals.max()+pady,
-                 line=dict(color="#64748B", width=1.2, dash="dash")),
-            dict(type="line", x0=xvals.min()-padx, x1=xvals.max()+padx, y0=0, y1=0,
-                 line=dict(color="#64748B", width=1.2, dash="dash")),
-        ],
-        height=650, legend=dict(orientation="h", y=-0.2),
-        plot_bgcolor="white", paper_bgcolor="white",
-        margin=dict(l=65, r=35, t=70, b=100),
+        title="Votre position dans le paysage des références",
+        xaxis_title=f"Axe 1 ({pca.explained_variance_ratio_[0]*100:.1f} %)",
+        yaxis_title=f"Axe 2 ({pca.explained_variance_ratio_[1]*100:.1f} %)",
+        height=600, legend=dict(orientation="h", y=-0.2)
     )
     return fig, pca
-
-
-def proximity_radar(profile, profile_name="Vous"):
-    """Radar dont chaque pointe est une référence et la valeur le score de proximité."""
-    ranking = nearest_references(profile, exclude=profile_name if profile_name in refs.index else None)
-    if not ranking:
-        return None
-    names = [name for name, _ in ranking]
-    scores = [score for _, score in ranking]
-    fig = go.Figure(go.Scatterpolar(
-        r=scores + [scores[0]], theta=names + [names[0]],
-        mode="lines+markers", fill="toself", name="Indice de proximité",
-        line=dict(color=COLORS["Vous"], width=3),
-        marker=dict(size=8, color=COLORS["Vous"]),
-        hovertemplate="<b>%{theta}</b><br>Proximité : %{r:.1f} / 100<extra></extra>"
-    ))
-    fig.update_layout(
-        title="Proximité avec chaque référence",
-        polar=dict(radialaxis=dict(visible=True, range=[0,100], dtick=20,
-                                   ticksuffix="", gridcolor="rgba(120,120,120,0.2)")),
-        height=470, showlegend=False, margin=dict(l=45,r=45,t=65,b=45)
-    )
-    return fig
 
 def nearest_references(profile, exclude=None):
     out=[]
@@ -277,26 +227,22 @@ def render_profile_page(profile_name, profile, is_respondent=False):
         render_proximity(profile, profile_name)
     st.divider()
     st.subheader("Votre profil comparé aux références" if is_respondent else "Ce profil comparé aux autres références")
-    radar_cols = st.columns(2)
-    with radar_cols[0]:
-        st.plotly_chart(radar_chart({profile_name: profile}, title="Votre position sur les dix thèmes"),
-                        use_container_width=True, config={"displayModeBar":False})
-        st.caption("Ce radar présente uniquement votre profil : chaque pointe correspond à une question, sur l'échelle de 1 à 5.")
-    with radar_cols[1]:
-        prox_fig = proximity_radar(profile, profile_name)
-        if prox_fig is not None:
-            st.plotly_chart(prox_fig, use_container_width=True, config={"displayModeBar":False})
-            st.caption("Chaque pointe correspond à un parti. La distance au centre représente l'indice de proximité (0 à 100).")
+    nearest=nearest_references(profile, exclude=profile_name if profile_name in refs.index else None)
+    comparison={}
+    comparison[profile_name]=profile
+    for name,_ in nearest[:3]:
+        comparison[name]=refs.loc[name]
+    st.plotly_chart(radar_chart(comparison), use_container_width=True)
     st.divider()
     st.subheader("Positionnement sur les dix questions")
-    st.write("Chaque graphique représente une question : les partis sont listés verticalement et positionnés sous la modalité qu’ils ont choisie. Votre réponse apparaît également lorsque vous consultez vos résultats.")
+    st.write("Chaque graphique représente une question. Tous les profils sont placés sur la même échelle horizontale de 1 à 5.")
     all_thematic_charts(profile if is_respondent else None, highlight=None if is_respondent else profile_name)
     st.divider()
     st.subheader("Position dans le paysage politique")
     fig,_=pca_figure(profile if is_respondent else None)
     if fig:
         st.plotly_chart(fig,use_container_width=True)
-        st.caption("L’ACP est calculée sur les références uniquement ; votre profil est projeté comme individu supplémentaire. Les axes sont centrés sur zéro. Les intitulés résument les questions qui contribuent le plus à chaque dimension ; ils ne constituent pas des catégories politiques absolues.")
+        st.caption("L'ACP est calculée sur les références uniquement. Le répondant est projeté comme individu supplémentaire ; il ne modifie donc pas les axes.")
     if not is_respondent:
         st.subheader("Ce qui caractérise cette référence")
         means = refs.mean()
@@ -404,7 +350,7 @@ L'indice affiché est \\(100(1-d)\\). Il s'agit d'un score descriptif de proximi
 L'ACP est calculée sur les références politiques. Le répondant est projeté ensuite comme individu supplémentaire : ses réponses ne modifient pas les axes factoriels.
 
 ### Graphiques thématiques
-Chaque question possède son propre graphique. Les partis sont affichés en ordonnée et regroupés visuellement sous la modalité de réponse correspondante ; le répondant apparaît sur une ligne distincte.
+Chaque question possède son propre axe horizontal gradué de 1 à 5. Chaque point correspond à une référence ou au répondant.
 
 ### Limites
 - Les réponses sont ordinales ; l'ACP les traite ici comme des valeurs numériques quasi-quantitatives.
