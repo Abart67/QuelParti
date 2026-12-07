@@ -47,9 +47,9 @@ CODES = [q[0] for q in QUESTIONS]
 LABELS = [q[1] for q in QUESTIONS]
 SCALE_LABELS = {1:"Tout à fait contre", 2:"Plutôt contre", 3:"Neutre / nuancé", 4:"Plutôt pour", 5:"Tout à fait pour"}
 COLORS = {
-    "Vous":"#16A34A", "Reconquête":"#7C3AED", "RN":"#DC2626", "LR":"#64748B",
-    "Place publique":"#0D9488", "LFI":"#E11D48", "NPA-L'Anticapitaliste":"#991B1B",
-    "Les Écologistes":"#65A30D", "PCF (Fabien Roussel)":"#B91C1C", "Horizons":"#2563EB"
+    "Vous":"#16A34A", "REC":"#7C3AED", "RN":"#DC2626", "LR":"#64748B",
+    "PP":"#0D9488", "LFI":"#E11D48", "NPA":"#991B1B",
+    "ECO":"#65A30D", "PCF":"#B91C1C", "HOR":"#2563EB"
 }
 
 @st.cache_data
